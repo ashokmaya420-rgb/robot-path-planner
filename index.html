@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Robot Path-Planning Sandbox</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="toolbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">▦</span>
+          <div class="brand-text">
+            <h1>Robot Path-Planning Sandbox</h1>
+            <p>35 × 20 occupancy grid · paint walls &amp; mud · four planners</p>
+          </div>
+        </div>
+
+        <div class="toolbar-actions">
+          <label class="field field-preset">
+            <span class="field-label">Preset Map</span>
+            <select id="preset" class="select select-preset">
+              <option value="" selected>Load a preset…</option>
+              <option value="empty">Empty</option>
+              <option value="utrap">U-Trap</option>
+              <option value="maze">Random Maze</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span class="field-label">Algorithm</span>
+            <select id="algorithm" class="select">
+              <option value="dijkstra">Dijkstra</option>
+              <option value="astar" selected>A* · Manhattan</option>
+              <option value="astar8">A* · Euclidean (8-way)</option>
+              <option value="rrt">RRT (Rapidly-Exploring Random Trees)</option>
+            </select>
+          </label>
+
+          <div class="field field-brush">
+            <span class="field-label" id="brush-label">Brush</span>
+            <div class="segmented" role="group" aria-labelledby="brush-label">
+              <button
+                type="button"
+                class="segment is-active"
+                data-brush="1"
+                aria-pressed="true"
+                title="Impassable walls"
+              >
+                <i class="brush-dot wall-dot-icon" aria-hidden="true"></i>Walls
+              </button>
+              <button
+                type="button"
+                class="segment"
+                data-brush="2"
+                aria-pressed="false"
+                title="Passable terrain at 5× movement cost"
+              >
+                <i class="brush-dot mud-dot-icon" aria-hidden="true"></i>Mud
+              </button>
+            </div>
+          </div>
+
+          <label class="field field-radius">
+            <span class="field-label">Robot Radius</span>
+            <input
+              id="robot-radius"
+              class="range"
+              type="range"
+              min="0"
+              max="3"
+              step="0.5"
+              value="0"
+            />
+            <output id="radius-readout" class="field-readout" for="robot-radius">off</output>
+          </label>
+
+          <label class="field field-speed">
+            <span class="field-label">Speed</span>
+            <input id="speed" class="range" type="range" min="1" max="100" step="1" value="30" />
+            <output id="speed-readout" class="field-readout" for="speed">1.5 ms/cell</output>
+          </label>
+
+          <span class="wall-chip" title="Impassable walls">
+            <span class="wall-dot" aria-hidden="true"></span>
+            <span id="wall-count">0</span> walls
+          </span>
+          <span class="wall-chip" title="Passable terrain, 5× movement cost">
+            <span class="mud-dot" aria-hidden="true"></span>
+            <span id="mud-count">0</span> mud
+          </span>
+          <button type="button" id="clear-walls" class="btn">Clear Map</button>
+          <button type="button" id="run-algorithm" class="btn btn-primary">Run Algorithm</button>
+        </div>
+      </header>
+
+      <section class="stats" aria-label="Search statistics">
+        <div class="stat">
+          <span class="stat-label">Algorithm</span>
+          <span class="stat-value" id="stat-algorithm">A* · Manhattan</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Nodes Explored</span>
+          <span class="stat-value" id="stat-nodes">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Path Length</span>
+          <span class="stat-value"><span id="stat-path">—</span><span class="unit" id="stat-path-unit">steps</span></span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Computation Time</span>
+          <span class="stat-value"><span id="stat-time">0.000</span><span class="unit">ms</span></span>
+        </div>
+        <div class="stat stat-last">
+          <span class="stat-label">Status</span>
+          <span class="stat-value status" id="stat-status" data-state="idle">Idle</span>
+        </div>
+      </section>
+
+      <main class="stage" id="stage">
+        <canvas
+          id="grid"
+          width="1120"
+          height="640"
+          role="img"
+          aria-label="A 35 column by 20 row grid sandbox with a green start cell, a red goal cell, dark grey wall obstacles, brown mud terrain and, when the robot radius is raised, a red-amber inflated C-space safety zone around walls."
+        >
+          Your browser needs HTML5 Canvas to run this sandbox.
+        </canvas>
+      </main>
+
+      <section class="history" aria-label="Run history">
+        <div class="history-head">
+          <h2 class="history-title">Run History</h2>
+          <span class="history-count" id="history-count">0 runs</span>
+          <button type="button" id="clear-history" class="btn">Clear History</button>
+        </div>
+        <div class="history-scroll" id="history-scroll">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th scope="col">Algorithm</th>
+                <th scope="col">Robot Radius</th>
+                <th scope="col">Nodes Explored</th>
+                <th scope="col">Path Length</th>
+                <th scope="col">Compute Time (ms)</th>
+              </tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+          </table>
+          <p class="history-empty" id="history-empty">
+            No runs yet — press <strong>Run Algorithm</strong> to log one.
+          </p>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <p class="hint">
+          Drag the <strong class="green">green</strong> and <strong class="red">red</strong> cells to move them.
+          Drag to paint the active brush; start on the same material, right-drag, or <kbd>Shift</kbd>-drag to erase.
+          Raise <strong>Robot Radius</strong> to sweep a C-space safety halo around walls.
+          <span class="legend"><i class="swatch explored"></i>explored</span>
+          <span class="legend"><i class="swatch path"></i>path</span>
+          <span class="legend"><i class="swatch mud"></i>mud · 5× cost</span>
+          <span class="legend"><i class="swatch cspace"></i>C-space obstacle</span>
+        </p>
+        <p class="meta">Same map, four planners · <code>grid[row][col]</code></p>
+      </footer>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
